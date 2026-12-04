@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ride Share Cost Splitter</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e9ecea;--card:#fff;--ink:#12302f;--muted:#5d716f;--line:#cfd8d5;--meter:#12302f;--glow:#ffc83d;--bad:#b3261e;--good:#1d7a4f}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1b1a;--card:#162826;--ink:#e6efed;--muted:#8fa5a2;--line:#2a403d;--meter:#07100f;--glow:#ffc83d;--bad:#ff8a80;--good:#6fd9a0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:20px 16px 60px}
+h1,h2,.big{font-family:"Bricolage Grotesque",system-ui,sans-serif}
+h1{font-size:clamp(1.8rem,5vw,2.8rem);margin:8px 0 4px;line-height:1.1}
+.sub{color:var(--muted);margin:0 0 20px}
+.meter{background:var(--meter);color:var(--glow);border-radius:14px;padding:18px 22px;margin-bottom:18px;display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.meter small{display:block;color:#a9c0bc;font-size:.8rem}
+.big{font-size:clamp(2rem,8vw,3.2rem);font-weight:800;letter-spacing:.02em;line-height:1}
+.grid{display:grid;gap:18px;grid-template-columns:1fr}
+@media(min-width:760px){.grid{grid-template-columns:1fr 1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+h2{font-size:1.25rem;margin:0 0 12px}
+label{display:block;font-size:.9rem;font-weight:500;margin:10px 0 4px}
+input,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--glow);outline-offset:1px}
+.row{display:grid;grid-template-columns:1fr 90px 36px;gap:8px;margin-bottom:8px;align-items:center}
+.row.eq{grid-template-columns:1fr 36px}
+button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:10px 16px;cursor:pointer;background:var(--ink);color:var(--card)}
+button.go{background:var(--glow);color:#12302f;width:100%;margin-top:14px;padding:12px}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button.x{padding:8px;background:transparent;color:var(--bad);border:1px solid var(--line)}
+.err{color:var(--bad);min-height:1.3em;font-size:.9rem;margin:8px 0 0}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+.warn{color:var(--bad);font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.stats div{background:var(--bg);border-radius:8px;padding:10px}
+.stats b{display:block;font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:1.2rem}
+.stats span{font-size:.8rem;color:var(--muted)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.tools input{flex:1;min-width:140px}
+.full{grid-column:1/-1}
+@media(prefers-reduced-motion:no-preference){.big{transition:opacity .2s}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Ride Share Cost Splitter</h1>
+  <p class="sub">Enter the fare, add passengers, and see who pays what. Equal split or unequal shares.</p>
+
+  <div class="meter" aria-live="polite">
+    <div><small>Fare</small><span class="big" id="mFare">₹0.00</span></div>
+    <div><small>Passengers</small><span class="big" id="mCount">0</span></div>
+    <div><small>Average each</small><span class="big" id="mAvg">₹0.00</span></div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>New ride</h2>
+      <label for="title">Ride name</label>
+      <input id="title" placeholder="College to railway station" maxlength="60">
+      <label for="date">Date</label>
+      <input id="date" type="date">
+      <label for="fare">Total fare (₹)</label>
+      <input id="fare" type="number" inputmode="decimal" min="1" max="100000" step="0.01" placeholder="450">
+      <label for="mode">Split type</label>
+      <select id="mode">
+        <option value="equal">Equal split</option>
+        <option value="shares">Unequal shares (weights)</option>
+      </select>
+      <label>Passengers</label>
+      <div id="people"></div>
+      <button class="ghost" id="add" type="button">Add passenger</button>
+      <p class="err" id="err" role="alert"></p>
+      <button class="go" id="calc" type="button">Split the fare</button>
+    </section>
+
+    <section class="card">
+      <h2>Result</h2>
+      <div id="result"><p style="color:var(--muted)">Fill in the ride details and press “Split the fare”.</p></div>
+    </section>
+
+    <section class="card full">
+      <h2>Saved rides</h2>
+      <div class="stats">
+        <div><b id="sTotal">₹0</b><span>Total spent</span></div>
+        <div><b id="sRides">0</b><span>Rides</span></div>
+        <div><b id="sAvg">₹0</b><span>Average fare</span></div>
+      </div>
+      <div class="tools">
+        <input id="search" placeholder="Search by ride or passenger name" aria-label="Search rides">
+        <button class="ghost" id="csv" type="button">Export CSV</button>
+        <button class="ghost" id="clear" type="button">Clear all</button>
+      </div>
+      <div class="scroll"><table>
+        <thead><tr><th>Date</th><th>Ride</th><th>Passengers</th><th class="n">Fare</th><th class="n">Each (avg)</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+    </section>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'rideSplitter.v1';
+const money = n => '₹' + n.toFixed(2);
+const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let rides = load();
+let current = null;
+
+/* ---------- storage (survives refresh) ---------- */
+function load(){
+  try{
+    const d = JSON.parse(localStorage.getItem(KEY));
+    return Array.isArray(d) ? d : [];
+  }catch(e){ return []; }
+}
+function save(){
+  try{ localStorage.setItem(KEY, JSON.stringify(rides)); }catch(e){}
+}
+
+/* ---------- passenger rows ---------- */
+function addPerson(name='', w=1){
+  const weighted = $('mode').value === 'shares';
+  const r = document.createElement('div');
+  r.className = 'row' + (weighted ? '' : ' eq');
+  r.innerHTML = `<input class="pn" placeholder="Name" maxlength="30" aria-label="Passenger name" value="${esc(name)}">`
+    + (weighted ? `<input class="pw" type="number" min="0.1" max="100" step="0.1" aria-label="Share weight" value="${w}">` : '')
+    + `<button class="x" type="button" aria-label="Remove passenger">✕</button>`;
+  r.querySelector('.x').onclick = () => { r.remove(); };
+  $('people').appendChild(r);
+}
+function rebuildPeople(){
+  const old = [...document.querySelectorAll('#people .row')].map(r => ({
+    n: r.querySelector('.pn').value,
+    w: r.querySelector('.pw') ? r.querySelector('.pw').value : 1
+  }));
+  $('people').innerHTML = '';
+  old.forEach(p => addPerson(p.n, p.w || 1));
+}
+$('mode').onchange = rebuildPeople;
+$('add').onclick = () => addPerson();
+
+/* ---------- core logic: split in paise so totals always match ---------- */
+function split(fare, people){
+  const totalPaise = Math.round(fare * 100);
+  const sumW = people.reduce((a, p) => a + p.w, 0);
+  const parts = people.map(p => {
+    const exact = totalPaise * p.w / sumW;
+    return { name: p.name, w: p.w, paise: Math.floor(exact), frac: exact - Math.floor(exact) };
+  });
+  let left = totalPaise - parts.reduce((a, p) => a + p.paise, 0);
+  parts.slice().sort((a, b) => b.frac - a.frac).forEach(p => { if(left > 0){ p.paise++; left--; } });
+  return parts.map(p => ({ name: p.name, w: p.w, amount: p.paise / 100 }));
+}
+
+/* ---------- validation ---------- */
+function readForm(){
+  const title = $('title').value.trim();
+  const date = $('date').value;
+  const fare = parseFloat($('fare').value);
+  const weighted = $('mode').value === 'shares';
+  if(title.length < 2) return {error:'Enter a ride name (at least 2 characters).'};
+  if(!date) return {error:'Pick the ride date.'};
+  if(!Number.isFinite(fare) || fare <= 0) return {error:'Fare must be a number greater than 0.'};
+  if(fare > 100000) return {error:'Fare looks too high. Keep it under ₹1,00,000.'};
+  const rows = [...document.querySelectorAll('#people .row')];
+  if(rows.length < 2) return {error:'Add at least 2 passengers.'};
+  const people = []; const seen = new Set();
+  for(const r of rows){
+    const name = r.querySelector('.pn').value.trim();
+    const w = weighted ? parseFloat(r.querySelector('.pw').value) : 1;
+    if(!name) return {error:'Every passenger needs a name.'};
+    if(seen.has(name.toLowerCase())) return {error:`“${name}” is added twice. Use different names.`};
+    if(!Number.isFinite(w) || w <= 0) return {error:`Share for ${name} must be more than 0.`};
+    seen.add(name.toLowerCase());
+    people.push({name, w});
+  }
+  return {title, date, fare, people, weighted};
+}
+
+/* ---------- show result ---------- */
+$('calc').onclick = () => {
+  const f = readForm();
+  $('err').textContent = f.error || '';
+  if(f.error) return;
+  const parts = split(f.fare, f.people);
+  current = { id: Date.now(), title: f.title, date: f.date, fare: f.fare, mode: f.weighted ? 'shares' : 'equal', parts };
+  $('mFare').textContent = money(f.fare);
+  $('mCount').textContent = parts.length;
+  $('mAvg').textContent = money(f.fare / parts.length);
+  $('result').innerHTML = `<div class="scroll"><table><thead><tr><th>Passenger</th>${f.weighted ? '<th class="n">Share</th>' : ''}<th class="n">Pays</th></tr></thead><tbody>`
+    + parts.map(p => `<tr><td>${esc(p.name)}</td>${f.weighted ? `<td class="n">${p.w}</td>` : ''}<td class="n">${money(p.amount)}</td></tr>`).join('')
+    + `<tr><td><b>Total</b></td>${f.weighted ? '<td></td>' : ''}<td class="n"><b>${money(parts.reduce((a,p)=>a+p.amount,0))}</b></td></tr></tbody></table></div>`
+    + `<button class="go" id="saveBtn" type="button">Save this ride</button>`;
+  $('saveBtn').onclick = () => {
+    rides.unshift(current); save(); render();
+    $('saveBtn').textContent = 'Saved'; $('saveBtn').disabled = true;
+  };
+};
+
+/* ---------- saved rides, search, summary ---------- */
+function render(){
+  const q = $('search').value.trim().toLowerCase();
+  const list = rides.filter(r => !q || r.title.toLowerCase().includes(q) || r.parts.some(p => p.name.toLowerCase().includes(q)));
+  const avgFareAll = rides.length ? rides.reduce((a,r)=>a+r.fare,0) / rides.length : 0;
+  $('rows').innerHTML = list.length ? list.map(r => {
+    const high = r.fare > avgFareAll * 2 && rides.length > 2;
+    return `<tr><td>${r.date}</td><td>${esc(r.title)}${high ? ' <span class="warn" title="More than 2x your average fare">High fare</span>' : ''}</td>`
+      + `<td>${r.parts.map(p => esc(p.name) + ' ' + money(p.amount)).join(', ')}</td>`
+      + `<td class="n">${money(r.fare)}</td><td class="n">${money(r.fare / r.parts.length)}</td>`
+      + `<td><button class="x" data-id="${r.id}" type="button" aria-label="Delete ride">✕</button></td></tr>`;
+  }).join('') : `<tr><td colspan="6" style="color:var(--muted)">${rides.length ? 'No rides match your search.' : 'No saved rides yet. Split a fare and save it.'}</td></tr>`;
+  const total = rides.reduce((a, r) => a + r.fare, 0);
+  $('sTotal').textContent = '₹' + total.toFixed(0);
+  $('sRides').textContent = rides.length;
+  $('sAvg').textContent = '₹' + avgFareAll.toFixed(0);
+  document.querySelectorAll('#rows .x').forEach(b => b.onclick = () => {
+    rides = rides.filter(r => String(r.id) !== b.dataset.id); save(); render();
+  });
+}
+$('search').oninput = render;
+$('clear').onclick = () => { if(rides.length && confirm('Delete all saved rides?')){ rides = []; save(); render(); } };
+
+/* ---------- CSV export ---------- */
+$('csv').onclick = () => {
+  if(!rides.length){ $('err').textContent = 'Nothing to export yet. Save a ride first.'; return; }
+  const q = v => '"' + String(v).replace(/"/g, '""') + '"';
+  const lines = ['date,ride,passenger,share,amount,fare'];
+  rides.forEach(r => r.parts.forEach(p => lines.push([r.date, q(r.title), q(p.name), p.w, p.amount.toFixed(2), r.fare.toFixed(2)].join(','))));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([lines.join('\n')], {type:'text/csv'}));
+  a.download = 'ride-splits.csv'; a.click();
+};
+
+/* ---------- start ---------- */
+$('date').valueAsDate = new Date();
+addPerson(); addPerson();
+render();
+</script>
+</body>
+</html>
